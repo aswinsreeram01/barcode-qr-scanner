@@ -1484,6 +1484,51 @@
   loadSession();
   renderAudit();
 
+  /* ---------------- tabs: codes and the document scanner ---------------- */
+
+  var TAB_KEY = 'scan.tab.v1';
+  var tabs = { codes: document.getElementById('tabCodes'), scanner: document.getElementById('tabScanner') };
+  var views = { codes: document.getElementById('codesView'), scanner: document.getElementById('docView') };
+
+  function setTab(tab) {
+    tab = tab === 'scanner' ? 'scanner' : 'codes';
+    Object.keys(tabs).forEach(function (k) {
+      tabs[k].classList.toggle('is-on', k === tab);
+      tabs[k].setAttribute('aria-selected', String(k === tab));
+      views[k].hidden = k !== tab;
+    });
+    // One camera at a time.
+    if (tab === 'scanner') { if (state.running) stop(); setNotice('', null); }
+    el.engineBadge.hidden = tab !== 'codes';
+    el.sessionChip.hidden = tab !== 'codes' || state.sessionCount === 0;
+    try { window.localStorage.setItem(TAB_KEY, tab); } catch (e) {}
+    if (window.DocScan) { if (tab === 'scanner') window.DocScan.enter(); else window.DocScan.leave(); }
+  }
+  tabs.codes.addEventListener('click', function () { setTab('codes'); });
+  tabs.scanner.addEventListener('click', function () { setTab('scanner'); });
+
+  // Reading whole pages for the document scanner, on the same worker as the price reader
+  // so the models are only loaded once.
+  function ocrPage(img, detMax) {
+    ensureOcr();
+    return new Promise(function (resolve, reject) {
+      (function wait(n) {
+        var o = state.ocr;
+        if (o.error) { reject(new Error(o.error)); return; }
+        if (!o.ready || !o.worker) {
+          if (n > 900) reject(new Error('The text reader did not load.'));
+          else window.setTimeout(function () { wait(n + 1); }, 200);
+          return;
+        }
+        var id = ++o.seq;
+        o.waiting[id] = function (m) { if (m.error) reject(new Error(m.error)); else resolve(m); };
+        o.worker.postMessage({ type: 'page', id: id, buffer: img.data.buffer, width: img.width, height: img.height, detMax: detMax },
+          [img.data.buffer]);
+      })(0);
+    });
+  }
+  window.ScanApp = { ocrPage: ocrPage };
+
   if (!secureEnough()) {
     setNotice('This page is not on a secure connection, so the browser will not grant camera access. Open it over https://.', 'warn');
   } else if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -1492,4 +1537,11 @@
   }
 
   el.engineBadge.textContent = (isAndroid && 'BarcodeDetector' in window) ? 'Native' : 'WASM';
+
+  // After docscan.js has loaded, so it can be told it is showing.
+  window.addEventListener('DOMContentLoaded', function () {
+    var saved = 'codes';
+    try { saved = window.localStorage.getItem(TAB_KEY) || 'codes'; } catch (e) {}
+    setTab(saved);
+  });
 })();

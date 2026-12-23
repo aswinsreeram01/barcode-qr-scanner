@@ -3,8 +3,9 @@
 A single-page web app that uses your phone's camera to read barcodes and QR codes.
 It is built for working through a *pile* of codes: every read is confirmed on screen and
 the scanner immediately re-arms for the next one. **Audit** mode counts stock by barcode +
-price, reading the MRP off each label, and exports the counts to Excel. No install, no
-backend, no uploads — the video never leaves the device.
+price, reading the MRP off each label, and exports the counts to Excel. The **Scanner** tab
+turns photos of documents into PDFs and editable Word files. No install, no backend, no
+uploads — the video never leaves the device.
 
 **Live:** https://aswinsreeram01.github.io/barcode-qr-scanner/
 
@@ -95,6 +96,46 @@ Two things keep it quick:
 
 A read takes under a second in a desktop browser; expect longer on a phone.
 
+## Scanner tab: documents to PDF and Word
+
+1. **Capture pages.** The camera outlines the page as it finds it and captures it once it
+   holds still (turn **Auto** off to use the shutter), or import photos from the gallery.
+2. **Review.** Each page is straightened (corners found automatically, its true
+   proportions recovered from the perspective) and cleaned up: shadows and uneven light
+   are evened out and the paper goes white. Per page: **Crop** to drag the corners,
+   **Rotate**, move earlier or later, delete, and a filter — **Auto** (colour), **Grey**,
+   **B&W** or **Original**.
+3. **Save PDF** — one page per scan, A4 or Letter when the page is that shape. With
+   *Searchable text* on (Settings), each page is read so the PDF can be searched and its
+   text selected.
+4. **Save Word** — an editable .docx. Two layouts, chosen in **Settings** (the gear):
+   - **Flowing**: paragraphs in reading order (two-column pages read column by column)
+     with their alignment, indents and spacing; edits reflow like a normal document.
+   - **Positioned**: every line and picture where it sat on the page, so it looks like
+     the scan; each line is in its own frame.
+
+Pages stay on the phone (IndexedDB) until **New document**.
+
+### What the Word conversion keeps
+
+- **Text** — recognised on the phone (English).
+- **Font and size** — each paragraph's text is drawn in seven candidates and the closest
+  match wins: Arial, Times New Roman, Courier New, Calibri, Cambria, Georgia and Comic
+  Sans MS, regular or bold. Word's own fonts cannot be shipped, so freely licensed
+  look-alikes with the same proportions (Arimo, Tinos, Cousine, Carlito, Caladea, Gelasio,
+  Comic Neue; ~350 KB, loaded on first use) are compared, and the file names the real font.
+  The size comes from the same comparison.
+- **Colour** of the text.
+- **Pictures** — logos, photos, signatures and emoji are cut out of the page and placed as
+  pictures; small ones level with a line (emoji, icons) stay inline in its text. Text that
+  sits inside a logo stays part of the picture.
+
+Limits: fonts outside the seven come out as the nearest of them; metric twins (Calibri /
+Cambria) and Comic Sans are the usual mix-ups; italics and underlines are not detected;
+tables come out as plain paragraphs; and emoji are pictures, not characters. On test pages
+photographed at phone resolution the family was right for 13 of 15 lines and sizes were
+within about 4 %.
+
 ## Features
 
 - Live camera scanning with an aligned crop region — only what is inside the frame is decoded
@@ -181,11 +222,19 @@ js/xlsx.js              writes the audit's Excel file
 js/ocr-core.js          text reader: angle estimate, straightening, PaddleOCR detect + recognise
 js/ocr-worker.js        runs the text reader in a Web Worker, caches the models
 js/isolate.js           registers isolate-sw.js, which the reader's threads depend on
+js/docscan.js           the Scanner tab: camera, auto capture, review, saved pages, export
+js/docgeom.js           page corners, perspective correction, clean-up filters
+js/layout.js            page layout for Word: lines, paragraphs, pictures, reading order
+js/fontmatch.js         picks each paragraph's font and size by drawing candidates
+js/docx.js              writes the Word file (flowing or positioned)
+js/pdf.js               writes the PDF, with an invisible text layer for searching
+js/zip.js               the zip container behind the Excel and Word files
 isolate-sw.js           service worker adding the cross-origin isolation headers
 vendor/zxing-wasm/      zxing-wasm 2.2.4 (zxing-cpp WebAssembly reader) — main decoder
 vendor/zxing.min.js     @zxing/library 0.21.3 UMD build (last-resort fallback)
 vendor/onnxruntime-web/ ONNX Runtime Web 1.22.0, wasm build
 vendor/paddleocr/       PP-OCRv4 detection + recognition models (ONNX) and dictionary
+vendor/fonts/           look-alike fonts for matching Word's fonts (Latin, regular + bold)
 test/                   Node benchmark for the MRP reader
 icon.svg                app icon
 manifest.webmanifest    PWA manifest
@@ -205,4 +254,6 @@ MIT for the application code. `vendor/zxing-wasm/` is
 [@zxing/library](https://github.com/zxing-js/library), Apache-2.0.
 `vendor/onnxruntime-web/` is [ONNX Runtime](https://github.com/microsoft/onnxruntime), MIT;
 `vendor/paddleocr/` holds [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) models,
-Apache-2.0.
+Apache-2.0. `vendor/fonts/` holds Arimo, Tinos, Cousine, Carlito, Caladea, Gelasio and
+Comic Neue from [Fontsource](https://fontsource.org), each under the SIL Open Font Licence
+1.1 (licence files alongside).
