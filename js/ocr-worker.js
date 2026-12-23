@@ -46,8 +46,22 @@ ready.then(function () {
   self.postMessage({ type: 'error', message: String(err && err.message || err) });
 });
 
+// A scanned page: already straight, so no angle search; a larger detector for small
+// print; every piece of text comes back with its box for the page layout.
+function readPage(msg) {
+  ready.then(function () {
+    var img = { data: new Uint8ClampedArray(msg.buffer), width: msg.width, height: msg.height };
+    return engine.read(img, { angle: 0, detMax: msg.detMax || 1600, pieces: true });
+  }).then(function (res) {
+    self.postMessage({ type: 'result', id: msg.id, pieces: res.pieces, ms: res.ms });
+  }, function (err) {
+    self.postMessage({ type: 'result', id: msg.id, error: String(err && err.message || err) });
+  });
+}
+
 self.onmessage = function (ev) {
   var msg = ev.data;
+  if (msg && msg.type === 'page') { readPage(msg); return; }
   if (!msg || msg.type !== 'read') return;
   ready.then(function () {
     var img = { data: new Uint8ClampedArray(msg.buffer), width: msg.width, height: msg.height };

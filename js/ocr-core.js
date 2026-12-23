@@ -198,18 +198,21 @@
     return boxes;
   }
 
+  // Greedy CTC decode. at[] is where along the input each character was read (0..1),
+  // which lets a page put back spaces the model dropped.
   function decode(out, keys) {
-    var T = out.dims[1], C = out.dims[2], d = out.data, prev = -1, text = '', conf = [];
+    var T = out.dims[1], C = out.dims[2], d = out.data, prev = -1, text = '', conf = [], at = [];
     for (var t = 0; t < T; t++) {
       var best = 0, bp = -Infinity;
       for (var k = 0; k < C; k++) { var v = d[t * C + k]; if (v > bp) { bp = v; best = k; } }
       if (best !== 0 && best !== prev) {
         text += best - 1 < keys.length ? keys[best - 1] : ' ';
         conf.push(bp);
+        at.push((t + 0.5) / T);
       }
       prev = best;
     }
-    return { text: text, conf: conf };
+    return { text: text, conf: conf, at: at };
   }
 
   // Boxes on the same row become one line, left to right, joined by a space.
@@ -251,11 +254,13 @@
       // opts.avoid: angles that already failed — otherwise take the best candidate that
       //   is not within 10° of any of them;
       // opts.flip: turn a further half-turn, for labels the estimate left upside down;
+      // opts.angle: straighten by exactly this angle, no estimate (0 for a scanned page);
+      // opts.pieces: also return every recognised piece of text with its box;
       // opts.enough(lines): called as lines come in, true stops reading the rest.
       function read(img, opts) {
         opts = opts || {};
         var t0 = Date.now();
-        var cands = skewCandidates(img), avoid = opts.avoid || [], skew = null;
+        var cands = typeof opts.angle === 'number' ? [opts.angle] : skewCandidates(img), avoid = opts.avoid || [], skew = null;
         if (opts.prefer != null) {
           var near = cands.slice().sort(function (p, q) { return gap(p, opts.prefer) - gap(q, opts.prefer); })[0];
           if (gap(near, opts.prefer) < 12) skew = near;
@@ -304,7 +309,7 @@
                 if (!res.text) return;
                 var mean = res.conf.reduce(function (a, c) { return a + c; }, 0) / res.conf.length;
                 if (mean < REC_MIN_CONF) return;
-                items.push({ text: res.text, conf: res.conf, box: b });
+                items.push({ text: res.text, conf: res.conf, at: res.at, box: b });
                 if (opts.enough && opts.enough(groupLines(items.slice()))) stopped = true;
               });
             });
@@ -317,7 +322,11 @@
               turned: turn,
               ms: { straighten: t1 - t0, detect: t2 - t1, recognise: Date.now() - t2, total: Date.now() - t0 },
               boxes: boxes.length,
-              recognised: recognised
+              recognised: recognised,
+              pieces: opts.pieces ? items.map(function (it) {
+                var m = it.conf.reduce(function (a, c) { return a + c; }, 0) / it.conf.length;
+                return { text: it.text, box: it.box, mean: m, xs: it.at.map(function (a) { return it.box.x0 + a * (it.box.x1 - it.box.x0); }) };
+              }) : undefined
             };
           });
         });
